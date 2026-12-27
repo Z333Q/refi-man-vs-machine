@@ -30,7 +30,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: /real-flow\.spec\.ts|pointer-commit\.spec\.ts/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: /real-flow\.spec\.ts|run-lifecycle\.spec\.ts|pointer-commit\.spec\.ts/ },
     // §62 and the viewport gate both claim the game is reachable on a phone.
     // That claim is checked here rather than asserted.
     //
@@ -39,7 +39,7 @@ export default defineConfig({
     // separate WebKit download. The claim under test is the layout at phone
     // width, not WebKit's rendering, so this buys the coverage without making
     // the suite depend on a browser the machine may not have.
-    { name: 'mobile', use: { ...devices['Pixel 5'] }, testIgnore: /real-flow\.spec\.ts|pointer-commit\.spec\.ts/ },
+    { name: 'mobile', use: { ...devices['Pixel 5'] }, testIgnore: /real-flow\.spec\.ts|run-lifecycle\.spec\.ts|pointer-commit\.spec\.ts/ },
     // The production build, played the way a player would.
     //
     // Every other project runs against the dev server, where the DEMO jump
@@ -50,7 +50,7 @@ export default defineConfig({
     // hiding behind the shortcut.
     {
       name: 'real-flow',
-      testMatch: 'real-flow.spec.ts',
+      testMatch: /(real-flow|run-lifecycle)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },

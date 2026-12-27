@@ -48,6 +48,8 @@ export type GameAction =
   // A run rebuilt from its record by replaying the decisions through the
   // engine. The run arrives whole; the reducer only adopts it.
   | { type: 'RESUME_RUN'; run: RunState }
+  // Drop the in-memory run so a new one can open. Its record is untouched.
+  | { type: 'CLEAR_RUN' }
   | { type: 'SET_RUN_PHASE'; phase: RunState['phase'] }
   | { type: 'INVESTIGATE_MODULE'; module: ModuleCode }
   | { type: 'SET_PENDING_ACTION'; action: ActionCode }
@@ -124,6 +126,10 @@ export function reducer(state: GameState, action: GameAction): GameState {
         lastCheckpointScore: null,
         lastCheckpointFlags: [],
       };
+
+    case 'CLEAR_RUN':
+      if (!state.run) return state;
+      return { ...state, run: null, lastCheckpointScore: null, lastCheckpointFlags: [] };
 
     case 'SET_RUN_PHASE':
       if (!state.run) return state;
