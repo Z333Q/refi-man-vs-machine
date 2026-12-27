@@ -1,10 +1,13 @@
-import ActionZone from '../components/ui/ActionZone';
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import ActionZone, { SecondaryAction } from '../components/ui/ActionZone';
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
 import BuildStamp from '../components/BuildStamp';
 import { captureFunnelAttribution, getFunnelAttribution } from '../lib/events';
 import { track } from '../lib/growth';
 import { captureAcquisition, attributionContext } from '../lib/acquisition';
 import { persistence } from '../lib/persistence';
+import { latestUnfinishedRun, type RunRecord } from '../lib/runRecord';
+import { hasMadeFirstDecision } from '../lib/playerEntry';
+import { getArena } from '../lib/arenas';
 
 // Arcade-style attract screen — the customized first step into the game.
 //
@@ -21,6 +24,9 @@ import { persistence } from '../lib/persistence';
 
 interface Props {
   onEnter: () => void;
+  /** Go straight back into the run the player left. */
+  onResume?: (record: RunRecord) => void;
+  onDailyTape?: () => void;
 }
 
 const PANELS = ['title', 'story', 'howto'] as const;
@@ -83,7 +89,18 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-export default function TitleScreen({ onEnter }: Props) {
+export default function TitleScreen({ onEnter, onResume, onDailyTape }: Props) {
+  // What a returning player came back for. A run left mid-arena used to be
+  // offered only after the map and the briefing had been clicked through
+  // again, and the Daily Tape only from a hub behind the map's BACK button.
+  // Read once: nothing on this screen can change either answer.
+  const resumable = useMemo(() => {
+    if (!onResume) return null;
+    const stored = latestUnfinishedRun();
+    return stored && stored.decisions.length > 0 ? stored : null;
+  }, [onResume]);
+  const returning = useMemo(() => hasMadeFirstDecision(), []);
+
   const [panel, setPanel] = useState<Panel>('title');
   const reduced = usePrefersReducedMotion();
 
@@ -117,10 +134,18 @@ export default function TitleScreen({ onEnter }: Props) {
   // Funnel-entry action. Emits onboarding.entered (with attribution) so the
   // ReFi marketing funnel can tie this session to its acquisition source,
   // then hands off to the game flow.
-  const start = useCallback(() => {
+  const startNew = useCallback(() => {
     void track('onboarding.entered', { attribution: getFunnelAttribution(), from: panel });
     onEnter();
   }, [onEnter, panel]);
+
+  // The primary action: the run in progress when there is one, otherwise a
+  // new entry. ENTER, SPACE and the attract card all follow it.
+  const start = useCallback(() => {
+    if (!resumable || !onResume) { startNew(); return; }
+    void track('onboarding.entered', { attribution: getFunnelAttribution(), from: panel });
+    onResume(resumable);
+  }, [resumable, onResume, startNew, panel]);
 
   // Attract loop: auto-advance unless the player prefers reduced motion.
   useEffect(() => {
@@ -169,7 +194,7 @@ export default function TitleScreen({ onEnter }: Props) {
       <button
         type="button"
         onClick={start}
-        aria-label="Press start: enter the market"
+        aria-label={resumable ? 'Press start: resume your run' : 'Press start: enter the market'}
         className="flex-1 min-h-0 w-full flex items-center justify-center overflow-y-auto px-5 py-6 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-phosphor/50"
       >
         <div className="w-full max-w-3xl mx-auto">
@@ -186,9 +211,17 @@ export default function TitleScreen({ onEnter }: Props) {
           same territory, same weight, on every screen. */}
       <div onClick={e => e.stopPropagation()}>
         <ActionZone
-          note="NO ACCOUNT NEEDED · 3 FREE DECISIONS · 18+ · SIMULATION ON HISTORICAL U.S. EQUITY DATA"
+          note={resumable
+            ? `${(getArena(resumable.arenaId)?.name ?? 'ARENA').toUpperCase()} · CHECKPOINT ${resumable.currentCheckpoint} OF ${resumable.totalCheckpoints} · SAVED ON THIS DEVICE`
+            : 'NO ACCOUNT NEEDED · 3 FREE DECISIONS · 18+ · SIMULATION ON HISTORICAL U.S. EQUITY DATA'}
+          secondaryRight={returning ? (
+            <>
+              {resumable && <SecondaryAction label="New run" onClick={startNew} />}
+              {onDailyTape && <SecondaryAction label="Daily tape" onClick={onDailyTape} />}
+            </>
+          ) : undefined}
           primary={{
-            label: 'ENTER THE MARKET',
+            label: resumable ? 'RESUME RUN' : 'ENTER THE MARKET',
             onClick: start,
             keyHint: '[ENTER]',
             bindEnter: false, // this screen already binds Enter/Space itself

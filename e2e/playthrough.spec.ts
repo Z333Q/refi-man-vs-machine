@@ -60,7 +60,9 @@ test('a completed run produces an autopsy built from the decisions taken', async
   await dismissOverlays(page);
 
   const played = await playToEnd(page);
+  // The run closes on its own screen before the autopsy opens.
   await page.getByRole('button', { name: /VIEW RUN RESULTS/ }).click();
+  await page.getByRole('button', { name: /VIEW AUTOPSY/ }).click();
 
   const body = page.locator('body');
   await expect(body).toContainText('DECISION TIMELINE');
