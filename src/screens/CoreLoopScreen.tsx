@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { latestUnfinishedRun, type RunRecord } from '../lib/runRecord';
-import { getArena } from '../lib/arenas';
+import { getArena, getCheckpoint } from '../lib/arenas';
+import { actBreakAfter, actLine, actLines, parMargin, phaseLabel, playedInActs, thesisDue } from '../lib/runShape';
 import { useTips, type TipGameState } from '../context/TipContext';
 import { useSound, SoundToggle } from '../context/SoundContext';
 import { runIntensity } from '../lib/audioPolicy';
@@ -22,7 +23,7 @@ import {
 } from '../lib/decisionContract';
 import { classifyDevice, type DeviceClass, type RegionBounds } from '../lib/gestureGeometry';
 import PullToCommit from '../components/game/PullToCommit';
-import { InflationCompression, BankingContagion, SupplyChain, Reflexivity, TacoPortrait } from '../components/game/AsciiPlates';
+import { InflationCompression, BankingContagion, SupplyChain, Reflexivity, TacoPortrait, ScoreTrace } from '../components/game/AsciiPlates';
 import { CorrelationPanel, DrawdownPanel, RegimePanel } from '../components/game/ModulePanels';
 import PortfolioConstellation from '../components/game/PortfolioConstellation';
 import BlockField from '../components/game/BlockField';
@@ -87,12 +88,17 @@ interface Props {
   arenaId?: ArenaId;
   /** The opponent this run faces. Chosen on the ladder and carried through. */
   machineId?: string;
+  /**
+   * The player asked to resume from the title screen. The stored run is
+   * restored without the resume offer, which would only ask them again.
+   */
+  autoResume?: boolean;
   onComplete: () => void;
   onBack: () => void;
   onHelp?: () => void;
 }
 
-export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId = 'refi_rules', onComplete, onBack, onHelp }: Props) {
+export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId = 'refi_rules', autoResume = false, onComplete, onBack, onHelp }: Props) {
   const {
     state,
     startRun,
@@ -261,12 +267,18 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
     if (resumeGate !== 'CHECKING') return;
     const stored = latestUnfinishedRun();
     if (stored && stored.decisions.length > 0) {
+      if (autoResume) {
+        // Same rule as the offer's RESUME button: a run that cannot be
+        // replayed exactly is not resumed into shifted numbers.
+        setResumeGate(resumeRun() ? 'OFFERING' : 'CLEAR');
+        return;
+      }
       setResumeOffer(stored);
       setResumeGate('OFFERING');
     } else {
       setResumeGate('CLEAR');
     }
-  }, [resumeGate]);
+  }, [resumeGate, autoResume, resumeRun]);
 
   useEffect(() => {
     if (resumeGate === 'CLEAR' && !run) startRun(arenaId, machineId);
@@ -556,9 +568,12 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
 
   // The post-commit UI sequence, shared by both doors so the screen cannot end
   // up in a different state depending on how the decision was made.
-  const afterCommit = useCallback(() => {
+  //
+  // WHY is asked only when the answer can be news (thesisDue). A decision that
+  // is not asked goes straight to the market and records no thesis.
+  const afterCommit = useCallback((askThesis: boolean) => {
     setCommitConfirm(false);
-    setThesisPrompt(true);
+    setThesisPrompt(askThesis);
   }, []);
 
   /**
@@ -575,7 +590,12 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
     }
     setPreviewStance(null);
     commitDecision(command);
-    afterCommit();
+    // Decided from the committed history plus this command, because the run
+    // in hand is still the one from before the commit.
+    afterCommit(Boolean(run) && thesisDue(run!.arenaId, [
+      ...run!.decisions,
+      { checkpointSequence: run!.currentCheckpoint, actionCode: command.action },
+    ]));
   }, [commitDecision, afterCommit, run]);
 
   // The precise door: whatever the slider and keyboard have built becomes the
@@ -597,13 +617,15 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
     if (!run) return;
     if (run.currentCheckpoint >= run.totalCheckpoints) {
       const won = run.playerScore > run.machineScore;
+      // The run closes here, on this screen. It used to jump straight to the
+      // autopsy, so the last checkpoint of a 22 checkpoint arena ended exactly
+      // like the first: no result, no shape, just another screen.
       completeRun(won ? 'MACHINE_BEATEN' : 'PASSED');
-      onComplete();
     } else {
       // No countdown. The next signal arrives when the player asks for it.
       advanceCheckpoint();
     }
-  }, [run, completeRun, onComplete, advanceCheckpoint]);
+  }, [run, completeRun, advanceCheckpoint]);
 
   // ─── Keyboard ────────────────────────────────────────────────────────────────
   // Every key here has a visible, clickable equivalent on screen.
@@ -799,6 +821,16 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
   // conviction block already uses: one focal point per phase.
   const railsDimmed = decisionPhase && activePanel === 'DECIDE';
   const isFinalCheckpoint = run.currentCheckpoint >= run.totalCheckpoints;
+  // The act this checkpoint closes, once its result is readable. Derived from
+  // authored content, so it is the same on a replay and costs nothing to store.
+  const closingAct = isResolvePhase && !thesisPrompt
+    ? actBreakAfter(run.arenaId, run.currentCheckpoint)
+    : null;
+  const raceRunning = phase === 'RESOLVING' && revealDelay === 0;
+  // Shown only once the result is readable: the recap states the act's margin
+  // against par, which would give away the race still being run above it.
+  const actBreak = raceRunning ? null : closingAct;
+  const closedAct = actBreak ? actLine(run.arenaId, actBreak.closed, run.decisions) : null;
 
   const primaryAction = commitConfirm
     ? {
@@ -831,6 +863,15 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
           keyHint: '[ENTER]',
           bindEnter: false, // the decision keymap owns ENTER in this phase
         }
+      : closingAct && raceRunning
+        ? {
+            // An act is closing. One reflexive press used to carry a player
+            // straight past the only place the run tells them they can stop,
+            // so the first press lands on the result and the second moves on.
+            label: 'SKIP TO RESULT',
+            onClick: () => setRevealDelay(1),
+            keyHint: '[ENTER]',
+          }
       : isResolvePhase
         ? {
             label: isFinalCheckpoint ? 'VIEW RUN RESULTS' : 'NEXT SIGNAL',
@@ -846,8 +887,12 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
     : decisionPhase
       ? `CP ${String(run.currentCheckpoint).padStart(2, '0')} · ${stance ? 'STANCE SELECTED' : 'NO STANCE SELECTED'}`
       : isResolvePhase
-        ? 'THE MACHINE FACED THE SAME INFORMATION CUTOFF.'
-        : undefined;
+        ? actBreak
+          ? `ACT ${actBreak.closed.index} OF ${actBreak.actCount} CLOSED · YOUR RUN IS SAVED ON THIS DEVICE`
+          : 'THE MACHINE FACED THE SAME INFORMATION CUTOFF.'
+        : phase === 'COMPLETE'
+          ? 'THE RECORD IS CLOSED. SEE WHERE THE GAP CAME FROM.'
+          : undefined;
 
   const selectedBranch = branches.find(b => b.actionCode === stance) ?? null;
 
@@ -2004,18 +2049,61 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
                 </div>
               )}
 
+              {/* Act break. A phase of the arena has closed: say what it was,
+                  what the player did in it, and that this is a place to stop.
+                  Plain text with no motion of its own, so there is nothing to
+                  replace under reduced motion (§62). */}
+              {actBreak && closedAct && (
+                <div className="border border-phosphor/25 bg-terminal-deep/60 p-4 mb-4" data-testid="act-break">
+                  <div className="text-phosphor text-xs tracking-widest mb-3">
+                    ACT {actBreak.closed.index} OF {actBreak.actCount} CLOSED · {phaseLabel(actBreak.closed.phase)}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs mb-3">
+                    <Stat label="CHECKPOINTS" value={String(closedAct.played)} />
+                    <Stat label="YOU VS PAR" value={parMargin(closedAct.points, closedAct.par)} />
+                    <Stat label="TRADES" value={String(closedAct.trades)} note={`${opponentLabel} ${closedAct.machineTrades}`} />
+                  </div>
+                  <div className="text-phosphor-mid text-xs leading-relaxed">
+                    NEXT: {phaseLabel(actBreak.next.phase)}. YOUR RUN IS SAVED ON THIS
+                    DEVICE, SO THIS IS A PLACE TO STOP AND COME BACK.
+                  </div>
+                </div>
+              )}
+
             </div>
           )}
 
           {/* ── COMPLETE ── */}
           {phase === 'COMPLETE' && (
-            <div className="flex-1 flex flex-col items-center justify-center p-6">
+            <div className="flex-1 min-h-0 overflow-y-auto p-6">
+            <div className="min-h-full flex flex-col items-center justify-center">
               <div className="text-phosphor-dim text-xs tracking-widest mb-2">RUN COMPLETE</div>
               <div className={`text-3xl font-bold mb-2 ${beatTheMachine ? 'text-paper-green' : 'text-phosphor'}`}>
                 {beatTheMachine ? 'MACHINE BEATEN' : 'MACHINE WINS'}
               </div>
               <div className="text-phosphor-mid text-sm mb-2 tabular-nums">
                 YOU {run.playerScore} · {opponentLabel} {run.machineScore}
+              </div>
+              {/* The run's shape. The total above cannot tell a steady run
+                  from one that collapsed once; the trace and the acts can. */}
+              <div className="w-full max-w-md mt-4 mb-4" data-testid="run-shape">
+                <ScoreTrace
+                  scores={run.decisions.map(d => d.scoreContribution)}
+                  pars={run.decisions.map(d => getCheckpoint(run.arenaId, d.checkpointSequence)?.machinePar ?? 0)}
+                />
+                {playedInActs(run.arenaId) && (
+                  <div className="mt-4 border-t border-phosphor/15 pt-3 space-y-1 text-xs">
+                    {actLines(run.arenaId, run.decisions).map(l => (
+                      <div key={l.index} className="flex justify-between gap-3">
+                        <span className="text-phosphor-dim truncate">ACT {l.index} · {phaseLabel(l.phase)}</span>
+                        <span className="text-phosphor-mid tabular-nums whitespace-nowrap">{parMargin(l.points, l.par)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-4 text-phosphor-dim text-xs leading-relaxed text-center">
+                  THE WINDOW IS CLOSED. NEITHER SIDE KNEW WHAT CAME NEXT.
+                </div>
               </div>
               {run.deployed && run.deployedAgent && (
                 <div className="text-center mb-4" data-testid="deployed-result">
@@ -2036,6 +2124,7 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
                   {observationReason}
                 </div>
               )}
+            </div>
             </div>
           )}
 

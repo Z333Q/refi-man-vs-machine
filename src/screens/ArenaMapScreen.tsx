@@ -147,7 +147,11 @@ export default function ArenaMapScreen({ onSelectArena, onBack }: Props) {
     ?? [...ARENAS].reverse().find(a => a.state !== 'locked')
     ?? ARENAS[0];
   const setSelected = (a: ArenaNode) => setSelectedId(a.id);
-  const isSelectable = selected.state === 'next';
+  // A finished arena stays playable. It used to fall through to the LOCKED
+  // branch, with a hint to finish the previous arena, so nothing a player had
+  // completed could ever be played again from the map: the retest half of the
+  // session loop (§6.2) had no door.
+  const isSelectable = selected.state !== 'locked';
 
   return (
     <div className="terminal-screen min-h-screen flex flex-col">
@@ -289,7 +293,7 @@ export default function ArenaMapScreen({ onSelectArena, onBack }: Props) {
       <ActionZone
         note={`SELECTED: ${selected.code} ${selected.label}`}
         primary={{
-          label: isSelectable ? 'ENTER ARENA' : 'LOCKED',
+          label: selected.state === 'done' ? 'REPLAY ARENA' : isSelectable ? 'ENTER ARENA' : 'LOCKED',
           onClick: () => onSelectArena(selected.id),
           disabled: !isSelectable,
           disabledHint: selected.lockHint,

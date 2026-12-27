@@ -32,6 +32,7 @@ test('finishing an arena leads to the next one, freshly started', async ({ page 
   await expect(page.getByText('CP 01 / 06')).toBeVisible();
   await playToEnd(page, 10);
   await page.getByRole('button', { name: /VIEW RUN RESULTS/ }).click();
+  await page.getByRole('button', { name: /VIEW AUTOPSY/ }).click();
 
   await page.getByRole('button', { name: /CONTINUE/ }).last().click();
   await page.getByRole('button', { name: /NEXT ARENA/ }).click();
@@ -49,6 +50,7 @@ test('a run finished in memory never stands in for a new one', async ({ page }) 
   await enterArena(page, 'RECOVERY TRAP');
   await playToEnd(page, 10);
   await page.getByRole('button', { name: /VIEW RUN RESULTS/ }).click();
+  await page.getByRole('button', { name: /VIEW AUTOPSY/ }).click();
   await page.keyboard.press('Escape');
   await enterArena(page, 'INFLATION SHIFT');
   await expect(page.getByText('CP 01 / 05')).toBeVisible();

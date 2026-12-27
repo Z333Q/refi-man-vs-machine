@@ -95,6 +95,9 @@ function AppInner() {
   // The opponent the player challenged on the ladder, carried the same way.
   // Entering through the map (not the ladder) faces the house rules machine.
   const [pendingMachine, setPendingMachine] = useState<string>('refi_rules');
+  // Set only by the title screen's RESUME RUN, and dropped when the run screen
+  // is left, so no other way into a run inherits it.
+  const [resumeOnEnter, setResumeOnEnter] = useState(false);
 
   const go = useCallback((s: Screen) => setScreen(s), []);
 
@@ -251,6 +254,13 @@ function AppInner() {
               // question is "have you played", never "have you read".
               go(hasMadeFirstDecision() ? 'arena-map' : 'core-loop');
             }}
+            onResume={(record) => {
+              setPendingArena(record.arenaId);
+              setPendingMachine(record.machineId);
+              setResumeOnEnter(true);
+              go('core-loop');
+            }}
+            onDailyTape={() => go('daily-tape')}
           />
         )}
         {screen === 'tutorial' && (
@@ -295,8 +305,9 @@ function AppInner() {
           <CoreLoopScreen
             arenaId={pendingArena}
             machineId={pendingMachine}
-            onComplete={() => go('autopsy')}
-            onBack={() => go('arena-briefing')}
+            autoResume={resumeOnEnter}
+            onComplete={() => { setResumeOnEnter(false); go('autopsy'); }}
+            onBack={() => { setResumeOnEnter(false); go('arena-briefing'); }}
             onHelp={toggleHelp}
           />
         )}
@@ -311,7 +322,15 @@ function AppInner() {
           />
         )}
         {screen === 'autopsy' && (
-          <AutopsyScreen onContinue={() => go('alpha-profile')} />
+          <AutopsyScreen
+            onContinue={() => go('alpha-profile')}
+            onRematch={(arenaId, machineId) => {
+              setPendingArena(arenaId);
+              setPendingMachine(machineId);
+              // The final boss keeps its gate: a rematch goes back through it.
+              go(arenaId === 'taco_protocol' ? 'taco-unlock' : 'core-loop');
+            }}
+          />
         )}
         {screen === 'alpha-profile' && (
           <AlphaProfileScreen

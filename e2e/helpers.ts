@@ -294,8 +294,13 @@ export async function playCheckpoint(page: Page): Promise<boolean> {
 
   // The thesis prompt: answer it rather than let it time out, so the record
   // carries a stated thesis.
+  //
+  // WHY is asked only when the answer can be news (src/lib/runShape.ts), so
+  // most commits go straight to the market. Wait for whichever arrives: the
+  // question, or the control that follows the resolution.
   const thesis = page.getByRole('button', { name: /^\[1\]/ });
-  await thesis.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  await thesis.or(page.getByRole('button', { name: /NEXT SIGNAL|VIEW RUN RESULTS/ })).first()
+    .waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
   // Bounded, and swept first: the drawdown warning is raised by the same
   // resolved portfolio that opens this prompt, so it can be covering the
   // answer at the moment the helper reaches for it.

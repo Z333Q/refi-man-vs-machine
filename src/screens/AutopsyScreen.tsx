@@ -1,4 +1,4 @@
-import ActionZone from '../components/ui/ActionZone';
+import ActionZone, { SecondaryAction } from '../components/ui/ActionZone';
 import { useMemo, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { latestFinishedRun, latestUnfinishedRun, projectRun, type RunRecord } from '../lib/runRecord';
@@ -8,6 +8,8 @@ import {
 import { runRiskAdjusted } from '../lib/runEngine';
 import { getQualityColor } from '../lib/scoringEngine';
 import { getCheckpoint } from '../lib/arenas';
+import { biggestGap, gapLine } from '../lib/runShape';
+import type { ArenaId } from '../lib/gameTypes';
 import { ScoreTrace } from '../components/game/AsciiPlates';
 
 // The autopsy reads the Run Record (§57), never a fixture.
@@ -24,6 +26,8 @@ import { ScoreTrace } from '../components/game/AsciiPlates';
 
 interface Props {
   onContinue: () => void;
+  /** Play the reviewed arena again, against the same opponent. */
+  onRematch?: (arenaId: ArenaId, machineId: string) => void;
 }
 
 type Tab = 'timeline' | 'analysis' | 'comparison' | 'profile';
@@ -50,7 +54,7 @@ function pctPlain(n: number, digits = 1): string {
   return `${Math.abs(n * 100).toFixed(digits)}%`;
 }
 
-export default function AutopsyScreen({ onContinue }: Props) {
+export default function AutopsyScreen({ onContinue, onRematch }: Props) {
   const { state } = useGame();
   const [tab, setTab] = useState<Tab>('timeline');
 
@@ -93,6 +97,11 @@ export default function AutopsyScreen({ onContinue }: Props) {
   const attribution = scoreAttribution(record);
   const verdict = headline(record);
   const risk = runRiskAdjusted(record.decisions, record.arenaId);
+  // The session loop (§6.2) is play, diagnose, retest. The diagnosis used to
+  // end in a door that only led onward, so the retest was never offered at the
+  // moment the player knew what they would do differently.
+  const gap = biggestGap(record.arenaId, record.decisions);
+  const canRematch = Boolean(onRematch) && record.state === 'COMPLETE';
 
   const committed = record.decisions.length;
   const playerTrades = record.decisions.filter(d => d.actionCode !== 'HOLD').length;
@@ -383,8 +392,13 @@ export default function AutopsyScreen({ onContinue }: Props) {
       </div>
 
       <ActionZone
-        note="REFI IS BUILT AROUND THIS GAP: GOOD THESIS, CONSISTENT EXECUTION."
+        note={gap
+          ? `BIGGEST GAP: ${gapLine(gap)}`
+          : 'NO DECISION FELL UNDER PAR. THE HARD PART IS DOING IT AGAIN.'}
         primary={{ label: 'CONTINUE', onClick: onContinue, keyHint: '[ENTER]' }}
+        secondaryLeft={canRematch
+          ? <SecondaryAction label="Run it again" onClick={() => onRematch!(record.arenaId, record.machineId)} />
+          : undefined}
       />
     </div>
   );
@@ -423,7 +437,7 @@ function DecisionCard(props: {
         </div>
         <div className="font-mono text-xs text-phosphor-mid">
           {props.action}
-          {props.thesis ? ` · ${props.thesis.replace(/_/g, ' ')}` : ' · THESIS UNSTATED'}
+          {props.thesis ? ` · ${props.thesis.replace(/_/g, ' ')}` : ''}
         </div>
         <div className="font-mono text-xs text-phosphor-dim leading-5">{props.signal}</div>
       </div>
