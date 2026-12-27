@@ -125,7 +125,7 @@ function AppInner() {
           'arena-briefing': 'arena-map',
           'arena-map': 'landing',
           'machine-reveal': 'core-loop',
-          autopsy: 'checkpoint-score',
+          autopsy: 'arena-map',
           'alpha-profile': 'autopsy',
           'basket-writer': 'alpha-profile',
           'taco-unlock': 'arena-map',
@@ -316,6 +316,7 @@ function AppInner() {
         {screen === 'alpha-profile' && (
           <AlphaProfileScreen
             onBasketWriter={() => go('basket-writer')}
+            onArenaMap={() => go('arena-map')}
             onBack={() => go('autopsy')}
           />
         )}

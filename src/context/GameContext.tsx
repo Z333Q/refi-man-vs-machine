@@ -34,6 +34,8 @@ interface GameContextValue {
   startRun: (arenaId?: ArenaId, machineId?: string) => void;
   /** Re-enter the stored unfinished run. False when it cannot be reproduced. */
   resumeRun: () => boolean;
+  /** Drop the in-memory run. Its stored record is untouched. */
+  clearRun: () => void;
   setPhase: (phase: RunState['phase']) => void;
   investigateModule: (module: ModuleCode) => void;
   setPendingAction: (action: ActionCode) => void;
@@ -276,6 +278,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
+  const clearRun = useCallback(() => dispatch({ type: 'CLEAR_RUN' }), []);
   const setPhase = useCallback((phase: RunState['phase']) => dispatch({ type: 'SET_RUN_PHASE', phase }), []);
   const investigateModule = useCallback((module: ModuleCode) => dispatch({ type: 'INVESTIGATE_MODULE', module }), []);
   const setPendingAction = useCallback((action: ActionCode) => dispatch({ type: 'SET_PENDING_ACTION', action }), []);
@@ -302,6 +305,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       state,
       startRun,
       resumeRun,
+      clearRun,
       setPhase,
       investigateModule,
       setPendingAction,

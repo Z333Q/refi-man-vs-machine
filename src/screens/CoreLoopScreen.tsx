@@ -97,6 +97,7 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
     state,
     startRun,
     resumeRun,
+    clearRun,
     investigateModule,
     setPendingAction,
     attachThesis,
@@ -241,6 +242,20 @@ export default function CoreLoopScreen({ arenaId = 'covid_black_swan', machineId
   // effect from it changes nothing.
   const [resumeGate, setResumeGate] = useState<'CHECKING' | 'OFFERING' | 'CLEAR'>('CHECKING');
   const [resumeOffer, setResumeOffer] = useState<RunRecord | null>(null);
+
+  // The run in memory outlives this screen, so entering again finds whatever was
+  // last played. Only an unfinished run for this same arena and opponent is the
+  // one being entered. Anything else is dropped here: a finished run used to
+  // stand in for the next arena, showing RUN COMPLETE with no way to play on.
+  //
+  // Mount only. Later in this screen's life the run may legitimately differ
+  // from the props, because a resume offer can restore another arena's run.
+  useEffect(() => {
+    if (run && (run.phase === 'COMPLETE' || run.arenaId !== arenaId || run.machineId !== machineId)) {
+      clearRun();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (resumeGate !== 'CHECKING') return;

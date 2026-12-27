@@ -13,6 +13,7 @@ import { getArchetypeLabel } from '../lib/scoringEngine';
 
 interface Props {
   onBasketWriter: () => void;
+  onArenaMap: () => void;
   onBack: () => void;
 }
 
@@ -52,7 +53,7 @@ function BarScore({ score }: { score: number }) {
   );
 }
 
-export default function AlphaProfileScreen({ onBasketWriter, onBack }: Props) {
+export default function AlphaProfileScreen({ onBasketWriter, onArenaMap, onBack }: Props) {
   const { state } = useGame();
 
   const records = useMemo(() => listRunRecords(), []);
@@ -307,11 +308,16 @@ export default function AlphaProfileScreen({ onBasketWriter, onBack }: Props) {
           note="HISTORY IS CLOSED. THE LIVE MARKET IS NOT."
           primary={{ label: 'ENTER PAPER MODE', onClick: () => { void claimHandoff('PAPER'); }, keyHint: '[ENTER]' }}
           secondaryLeft={<SecondaryAction label="Basket writer" onClick={onBasketWriter} />}
+          secondaryRight={<SecondaryAction label="Arena map" onClick={onArenaMap} />}
         />
       ) : (
         <ActionZone
           note="BUILD A BASKET AROUND YOUR STRENGTHS. WRITE RULES AROUND YOUR WEAKNESSES."
-          primary={{ label: 'BASKET WRITER', onClick: onBasketWriter, keyHint: '[ENTER]' }}
+          // The way on is the primary. This screen and the autopsy used to lead
+          // only to each other, so a player without an ESC key could not reach
+          // the next arena at all.
+          primary={{ label: 'NEXT ARENA', onClick: onArenaMap, keyHint: '[ENTER]' }}
+          secondaryLeft={<SecondaryAction label="Basket writer" onClick={onBasketWriter} />}
         />
       )}
     </div>
